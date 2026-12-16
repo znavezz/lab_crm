@@ -87,6 +87,37 @@ services:
     # TEST_DATABASE_URL will be constructed from DATABASE_URL by the test setup if not explicitly set in .env.local
     command: npm run test:docker
 
+  # 5. Mobile App Development Service (Expo)
+  mobile:
+    build:
+      context: ./mobile
+      dockerfile: Dockerfile
+    container_name: lab-presence-mobile
+    ports:
+      - "8081:8081"   # Metro bundler
+      - "19000:19000" # Expo
+      - "19001:19001" # Expo (legacy)
+      - "19002:19002" # Expo DevTools UI
+    depends_on:
+      - graphql-engine
+    volumes:
+      # Mount source code for hot reloading
+      - ./mobile:/app
+      # Don't override node_modules from container
+      - /app/node_modules
+      # Persist Expo cache
+      - expo-cache:/root/.expo
+    environment:
+      - EXPO_DEVTOOLS_LISTEN_ADDRESS=0.0.0.0
+      - REACT_NATIVE_PACKAGER_HOSTNAME=${HOST_IP:-localhost}
+      # Connect to Hasura via Docker internal network
+      - EXPO_PUBLIC_GRAPHQL_ENDPOINT=http://graphql-engine:8080/v1/graphql
+    stdin_open: true
+    tty: true
+    profiles:
+      - mobile  # Only runs when explicitly requested
+
 # Defines the persistent volume for the database
 volumes:
   postgres_data:
+  expo-cache:

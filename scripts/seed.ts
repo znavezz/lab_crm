@@ -2,7 +2,10 @@
 // Safe development seed script with --reset flag
 // Uses Hasura GraphQL mutations instead of Prisma
 
-import 'dotenv/config';
+import * as dotenv from 'dotenv';
+// Load .env.local first (has Hasura credentials), with override to ensure it takes precedence
+dotenv.config({ path: '.env.local', override: true });
+dotenv.config({ path: '.env' });
 import { hasuraQuery, checkHasuraConnection } from '../src/lib/hasura-client';
 import { DataFactory } from './factories';
 import { TestFixtures } from './fixtures';
@@ -70,6 +73,9 @@ async function main() {
       'delete_Document(where: {}) { affected_rows }',
       'delete_AcademicInfo(where: {}) { affected_rows }',
       'delete_Protocol(where: {}) { affected_rows }',
+      // Attendance tracking tables
+      'delete_PlannedAttendance(where: {}) { affected_rows }',
+      'delete_AttendanceLog(where: {}) { affected_rows }',
       // Many-to-many junction tables
       'delete__EquipmentToEvent(where: {}) { affected_rows }',
       'delete__EventToMember(where: {}) { affected_rows }',
@@ -126,6 +132,8 @@ async function main() {
       console.log(`   • ${result.publications.length} Publications`);
       console.log(`   • ${result.protocols.length} Protocols`);
       console.log(`   • ${result.collaborators.length} Collaborators`);
+      console.log(`   • ${result.attendanceLogs.length} Attendance logs`);
+      console.log(`   • ${result.plannedAttendances.length} Planned attendances`);
       console.log(`\n🔐 Admin User Created:`);
       console.log(`   Email: admin@lab.com`);
       console.log(`   Password: Admin123!`);

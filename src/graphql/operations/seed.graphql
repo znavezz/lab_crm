@@ -127,6 +127,29 @@ mutation InsertNoteTasks($objects: [NoteTask_insert_input!]!) {
   }
 }
 
+mutation InsertAttendanceLogs($objects: [AttendanceLog_insert_input!]!) {
+  insert_AttendanceLog(objects: $objects) {
+    returning {
+      id
+      memberId
+      status
+      startTime
+      endTime
+    }
+  }
+}
+
+mutation InsertPlannedAttendances($objects: [PlannedAttendance_insert_input!]!) {
+  insert_PlannedAttendance(objects: $objects) {
+    returning {
+      id
+      memberId
+      plannedDate
+      plannedStatus
+    }
+  }
+}
+
 # ==================== SINGLE INSERTS ====================
 
 mutation InsertMember($object: Member_insert_input!) {
@@ -334,6 +357,18 @@ mutation DeleteAllProjects {
 
 mutation DeleteAllMembers {
   delete_Member(where: {}) {
+    affected_rows
+  }
+}
+
+mutation DeleteAllAttendanceLogs {
+  delete_AttendanceLog(where: {}) {
+    affected_rows
+  }
+}
+
+mutation DeleteAllPlannedAttendances {
+  delete_PlannedAttendance(where: {}) {
     affected_rows
   }
 }
