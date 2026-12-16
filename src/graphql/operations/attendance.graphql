@@ -1,0 +1,434 @@
+# Attendance Tracking Operations
+# Used by mobile app and hidden analytics dashboard
+# Design: presenceStatus on Member + range-based AttendanceLog
+
+# =====================
+# Member Presence Queries (status is on Member table)
+# =====================
+
+# Get current status for a specific member
+query GetMemberPresence($memberId: String!) {
+  Member(id: $memberId) {
+    id
+    name
+    photoUrl
+    role
+    presenceStatus
+    presenceUpdatedAt
+    presenceNote
+  }
+}
+
+# Get all team members with their current status (main team view)
+query GetTeamPresence {
+  Members(
+    where: { status: { _eq: ACTIVE } }
+    order_by: { presenceUpdatedAt: desc }
+  ) {
+    id
+    name
+    photoUrl
+    role
+    rank
+    status
+    presenceStatus
+    presenceUpdatedAt
+    presenceNote
+  }
+}
+
+# Get team presence filtered by status
+query GetTeamPresenceByStatus($presenceStatus: PresenceStatus!) {
+  Members(
+    where: { 
+      status: { _eq: ACTIVE }
+      presenceStatus: { _eq: $presenceStatus } 
+    }
+    order_by: { name: asc }
+  ) {
+    id
+    name
+    photoUrl
+    role
+    presenceStatus
+    presenceUpdatedAt
+  }
+}
+
+# Get presence counts by status (for dashboard stats)
+query GetPresenceCounts {
+  inLab: Member_aggregate(
+    where: { status: { _eq: ACTIVE }, presenceStatus: { _eq: IN_LAB } }
+  ) {
+    aggregate {
+      count
+    }
+  }
+  workingFromHome: Member_aggregate(
+    where: { status: { _eq: ACTIVE }, presenceStatus: { _eq: WORKING_FROM_HOME } }
+  ) {
+    aggregate {
+      count
+    }
+  }
+  out: Member_aggregate(
+    where: { status: { _eq: ACTIVE }, presenceStatus: { _eq: OUT } }
+  ) {
+    aggregate {
+      count
+    }
+  }
+  total: Member_aggregate(where: { status: { _eq: ACTIVE } }) {
+    aggregate {
+      count
+    }
+  }
+}
+
+# =======================
+# Member Presence Mutations
+# =======================
+
+# Update member's presence status (triggers attendance log automatically via DB trigger)
+mutation UpdateMemberPresence($memberId: String!, $presenceStatus: PresenceStatus!, $presenceNote: String) {
+  update_Member_by_pk(
+    pk_columns: { id: $memberId }
+    _set: { 
+      presenceStatus: $presenceStatus
+      presenceNote: $presenceNote
+    }
+  ) {
+    id
+    presenceStatus
+    presenceUpdatedAt
+    presenceNote
+  }
+}
+
+# Quick status update (one-tap from widget) - no note
+mutation QuickStatusUpdate($memberId: String!, $presenceStatus: PresenceStatus!) {
+  update_Member_by_pk(
+    pk_columns: { id: $memberId }
+    _set: { presenceStatus: $presenceStatus }
+  ) {
+    id
+    presenceStatus
+    presenceUpdatedAt
+  }
+}
+
+# =============================
+# Planned Attendance Operations
+# =============================
+
+# Get planned attendance for a member (current week)
+query GetMyPlannedAttendance($memberId: String!, $startDate: date!, $endDate: date!) {
+  PlannedAttendance(
+    where: {
+      memberId: { _eq: $memberId }
+      plannedDate: { _gte: $startDate, _lte: $endDate }
+    }
+    order_by: { plannedDate: asc }
+  ) {
+    id
+    memberId
+    plannedDate
+    plannedStatus
+    expectedArrival
+    note
+    createdAt
+  }
+}
+
+# Get all team's planned attendance for a date range
+query GetTeamPlannedAttendance($startDate: date!, $endDate: date!) {
+  PlannedAttendance(
+    where: { plannedDate: { _gte: $startDate, _lte: $endDate } }
+    order_by: { plannedDate: asc, member: { name: asc } }
+  ) {
+    id
+    memberId
+    plannedDate
+    plannedStatus
+    expectedArrival
+    member {
+      id
+      name
+      photoUrl
+      role
+    }
+  }
+}
+
+# Upsert planned attendance for a specific day
+mutation UpsertPlannedAttendance(
+  $memberId: String!
+  $plannedDate: date!
+  $plannedStatus: PresenceStatus!
+  $expectedArrival: time
+  $note: String
+) {
+  insert_PlannedAttendance_one(
+    object: {
+      memberId: $memberId
+      plannedDate: $plannedDate
+      plannedStatus: $plannedStatus
+      expectedArrival: $expectedArrival
+      note: $note
+    }
+    on_conflict: {
+      constraint: PlannedAttendance_memberId_plannedDate_key
+      update_columns: [plannedStatus, expectedArrival, note, updatedAt]
+    }
+  ) {
+    id
+    memberId
+    plannedDate
+    plannedStatus
+    expectedArrival
+    note
+  }
+}
+
+# Delete planned attendance for a specific day
+mutation DeletePlannedAttendance($memberId: String!, $plannedDate: date!) {
+  delete_PlannedAttendance(
+    where: { memberId: { _eq: $memberId }, plannedDate: { _eq: $plannedDate } }
+  ) {
+    affected_rows
+  }
+}
+
+# Bulk upsert planned attendance (save whole week at once)
+mutation BulkUpsertPlannedAttendance($objects: [PlannedAttendance_insert_input!]!) {
+  insert_PlannedAttendance(
+    objects: $objects
+    on_conflict: {
+      constraint: PlannedAttendance_memberId_plannedDate_key
+      update_columns: [plannedStatus, expectedArrival, note, updatedAt]
+    }
+  ) {
+    affected_rows
+    returning {
+      id
+      plannedDate
+      plannedStatus
+    }
+  }
+}
+
+# ====================================
+# Analytics Queries (Admin Only)
+# Range-based queries for complex analytics
+# ====================================
+
+# Get attendance logs for a date range (admin only)
+# Note: memberId filter is optional - when not provided, returns all members' logs
+query GetAttendanceLogs(
+  $startDate: timestamp!
+  $endDate: timestamp!
+  $limit: Int = 1000
+  $offset: Int = 0
+) {
+  AttendanceLog(
+    where: {
+      startTime: { _gte: $startDate, _lte: $endDate }
+    }
+    order_by: { startTime: desc }
+    limit: $limit
+    offset: $offset
+  ) {
+    id
+    memberId
+    status
+    startTime
+    endTime
+    source
+    note
+    member {
+      id
+      name
+      role
+    }
+  }
+  AttendanceLog_aggregate(
+    where: {
+      startTime: { _gte: $startDate, _lte: $endDate }
+    }
+  ) {
+    aggregate {
+      count
+    }
+  }
+}
+
+# Get attendance logs for a specific member (admin only)
+query GetMemberAttendanceLogs(
+  $startDate: timestamp!
+  $endDate: timestamp!
+  $memberId: String!
+  $limit: Int = 1000
+  $offset: Int = 0
+) {
+  AttendanceLog(
+    where: {
+      startTime: { _gte: $startDate, _lte: $endDate }
+      memberId: { _eq: $memberId }
+    }
+    order_by: { startTime: desc }
+    limit: $limit
+    offset: $offset
+  ) {
+    id
+    memberId
+    status
+    startTime
+    endTime
+    source
+    note
+    member {
+      id
+      name
+      role
+    }
+  }
+  AttendanceLog_aggregate(
+    where: {
+      startTime: { _gte: $startDate, _lte: $endDate }
+      memberId: { _eq: $memberId }
+    }
+  ) {
+    aggregate {
+      count
+    }
+  }
+}
+
+# Get members who were IN_LAB at a specific time
+query GetMembersAtTime($targetTime: timestamp!) {
+  AttendanceLog(
+    where: {
+      status: { _eq: IN_LAB }
+      startTime: { _lte: $targetTime }
+      _or: [
+        { endTime: { _gte: $targetTime } }
+        { endTime: { _is_null: true } }
+      ]
+    }
+  ) {
+    id
+    memberId
+    startTime
+    endTime
+    member {
+      id
+      name
+      photoUrl
+      role
+    }
+  }
+}
+
+# Get attendance summary by member (for reports)
+query GetAttendanceSummaryByMember($startDate: timestamp!, $endDate: timestamp!) {
+  Members(where: { status: { _eq: ACTIVE } }) {
+    id
+    name
+    role
+    photoUrl
+    presenceStatus
+    attendanceLogs_aggregate(
+      where: { 
+        startTime: { _lte: $endDate }
+        _or: [
+          { endTime: { _gte: $startDate } }
+          { endTime: { _is_null: true } }
+        ]
+      }
+    ) {
+      aggregate {
+        count
+      }
+    }
+    inLabLogs: attendanceLogs_aggregate(
+      where: {
+        status: { _eq: IN_LAB }
+        startTime: { _lte: $endDate }
+        _or: [
+          { endTime: { _gte: $startDate } }
+          { endTime: { _is_null: true } }
+        ]
+      }
+    ) {
+      aggregate {
+        count
+      }
+    }
+    wfhLogs: attendanceLogs_aggregate(
+      where: {
+        status: { _eq: WORKING_FROM_HOME }
+        startTime: { _lte: $endDate }
+        _or: [
+          { endTime: { _gte: $startDate } }
+          { endTime: { _is_null: true } }
+        ]
+      }
+    ) {
+      aggregate {
+        count
+      }
+    }
+  }
+}
+
+# Get all IN_LAB periods for overlap analysis
+query GetInLabPeriods($startDate: timestamp!, $endDate: timestamp!) {
+  AttendanceLog(
+    where: {
+      status: { _eq: IN_LAB }
+      startTime: { _lte: $endDate }
+      _or: [
+        { endTime: { _gte: $startDate } }
+        { endTime: { _is_null: true } }
+      ]
+    }
+    order_by: { startTime: asc }
+  ) {
+    id
+    memberId
+    startTime
+    endTime
+    member {
+      id
+      name
+    }
+  }
+}
+
+# Manual attendance log entry (for admin corrections or imports)
+mutation InsertAttendanceLogEntry(
+  $memberId: String!
+  $status: PresenceStatus!
+  $startTime: timestamp!
+  $endTime: timestamp
+  $source: StatusSource!
+  $note: String
+) {
+  insert_AttendanceLog_one(
+    object: {
+      memberId: $memberId
+      status: $status
+      startTime: $startTime
+      endTime: $endTime
+      source: $source
+      note: $note
+    }
+  ) {
+    id
+    memberId
+    status
+    startTime
+    endTime
+    source
+  }
+}

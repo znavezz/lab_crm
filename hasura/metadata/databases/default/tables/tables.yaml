@@ -67,6 +67,110 @@
         filter: {}
 
 - table:
+    name: AttendanceLog
+    schema: public
+  object_relationships:
+    - name: member
+      using:
+        foreign_key_constraint_on: memberId
+  select_permissions:
+    - role: user
+      permission:
+        columns: '*'
+        filter: {}
+    - role: anonymous
+      permission:
+        columns:
+          - id
+          - memberId
+          - status
+          - startTime
+          - endTime
+        filter: {}
+    - role: admin
+      permission:
+        columns: '*'
+        filter: {}
+  insert_permissions:
+    - role: admin
+      permission:
+        columns: '*'
+        check: {}
+  update_permissions:
+    - role: admin
+      permission:
+        columns: '*'
+        filter: {}
+  delete_permissions:
+    - role: admin
+      permission:
+        filter: {}
+
+- table:
+    name: PlannedAttendance
+    schema: public
+  object_relationships:
+    - name: member
+      using:
+        foreign_key_constraint_on: memberId
+  select_permissions:
+    - role: user
+      permission:
+        columns: '*'
+        filter: {}
+    - role: anonymous
+      permission:
+        columns:
+          - id
+          - memberId
+          - plannedDate
+          - plannedStatus
+        filter: {}
+    - role: admin
+      permission:
+        columns: '*'
+        filter: {}
+  insert_permissions:
+    - role: user
+      permission:
+        columns:
+          - memberId
+          - plannedDate
+          - plannedStatus
+          - expectedArrival
+          - note
+        check:
+          memberId:
+            _eq: X-Hasura-Member-Id
+    - role: admin
+      permission:
+        columns: '*'
+        check: {}
+  update_permissions:
+    - role: user
+      permission:
+        columns:
+          - plannedStatus
+          - expectedArrival
+          - note
+        filter:
+          memberId:
+            _eq: X-Hasura-Member-Id
+    - role: admin
+      permission:
+        columns: '*'
+        filter: {}
+  delete_permissions:
+    - role: user
+      permission:
+        filter:
+          memberId:
+            _eq: X-Hasura-Member-Id
+    - role: admin
+      permission:
+        filter: {}
+
+- table:
     name: Authenticator
     schema: public
   object_relationships:
@@ -527,6 +631,20 @@
           column: memberId
           table:
             name: AcademicInfo
+            schema: public
+    - name: attendanceLogs
+      using:
+        foreign_key_constraint_on:
+          column: memberId
+          table:
+            name: AttendanceLog
+            schema: public
+    - name: plannedAttendances
+      using:
+        foreign_key_constraint_on:
+          column: memberId
+          table:
+            name: PlannedAttendance
             schema: public
     - name: bookings
       using:
@@ -1288,6 +1406,100 @@
         columns: '*'
         filter: {}
   delete_permissions:
+    - role: admin
+      permission:
+        filter: {}
+
+# Attendance Tracking Tables
+- table:
+    name: AttendanceLog
+    schema: public
+  object_relationships:
+    - name: member
+      using:
+        foreign_key_constraint_on: memberId
+  select_permissions:
+    # AttendanceLog is admin-only for analytics (hidden feature)
+    - role: admin
+      permission:
+        columns: '*'
+        filter: {}
+  insert_permissions:
+    - role: admin
+      permission:
+        columns: '*'
+        check: {}
+  update_permissions:
+    - role: admin
+      permission:
+        columns: '*'
+        filter: {}
+  delete_permissions:
+    - role: admin
+      permission:
+        filter: {}
+
+- table:
+    name: PlannedAttendance
+    schema: public
+  object_relationships:
+    - name: member
+      using:
+        foreign_key_constraint_on: memberId
+  select_permissions:
+    - role: user
+      permission:
+        columns: '*'
+        filter: {}
+    - role: anonymous
+      permission:
+        columns:
+          - id
+          - memberId
+          - plannedDate
+          - plannedStatus
+          - expectedArrival
+        filter: {}
+    - role: admin
+      permission:
+        columns: '*'
+        filter: {}
+  insert_permissions:
+    - role: user
+      permission:
+        columns:
+          - memberId
+          - plannedDate
+          - plannedStatus
+          - expectedArrival
+          - note
+        check:
+          memberId:
+            _eq: X-Hasura-Member-Id
+    - role: admin
+      permission:
+        columns: '*'
+        check: {}
+  update_permissions:
+    - role: user
+      permission:
+        columns:
+          - plannedStatus
+          - expectedArrival
+          - note
+        filter:
+          memberId:
+            _eq: X-Hasura-Member-Id
+    - role: admin
+      permission:
+        columns: '*'
+        filter: {}
+  delete_permissions:
+    - role: user
+      permission:
+        filter:
+          memberId:
+            _eq: X-Hasura-Member-Id
     - role: admin
       permission:
         filter: {}

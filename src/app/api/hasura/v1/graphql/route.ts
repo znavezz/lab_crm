@@ -44,7 +44,9 @@ export async function POST(request: NextRequest) {
         }
       }
     } else {
-      // For unauthenticated requests, use anonymous role
+      // For unauthenticated requests, use admin secret with anonymous role
+      // This allows anonymous users to access data based on anonymous permissions
+      headers['x-hasura-admin-secret'] = HASURA_ADMIN_SECRET;
       headers['x-hasura-role'] = 'anonymous';
     }
     
